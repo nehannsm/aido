@@ -112,16 +112,15 @@ Motor PWM is kept on its own LEDC timer so the servo library — which owns time
 | **Circuit Schematic** | ![Circuit Schematic](docs/hardware/circuit.png) |
 | **CAD Model & Chassis Renders** | <a href="https://cad.onshape.com/documents/43904f762a5e7871cc37030e/w/da39d4354dbf7d6755ffc065/e/b3713aa042523838a865e799?renderMode=0&uiState=6a69d8d52ed50b8a8007ca1a" rel="noreferrer" target="_blank">View Onshape CAD Workspace</a> |
 
-
 ## System Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Client Layer ["Client Layer (No Internet Required)"]
+    subgraph ClientLayer ["Client Layer (No Internet Required)"]
         UI[Phone / PC Browser]
-    </subgraph>
+    end
 
-    subgraph ESP32 Core ["ESP32 Firmware Architecture (AIDO)"]
+    subgraph ESP32Core ["ESP32 Firmware Architecture (MedBot)"]
         AP[Self-Hosted Wi-Fi Access Point]
         WS[AsyncWebServer & WebSockets]
         
@@ -130,16 +129,16 @@ flowchart TD
             T2[Obstacle Reflex Task <br/> 60ms Loop]
             T3[Sensor / OLED Bus <br/> 100ms Loop]
             T4[Dispenser Scheduler <br/> 1000ms Loop]
-         dungeon Tasks
+        end
         
-        subgraph Hardware Buses ["Hardware Abstraction & Buses"]
+        subgraph HardwareBuses ["Hardware Abstraction & Buses"]
             I2C[I²C Bus @ 0x3C / 0x57]
             LEDC[LEDC Timer 0]
             GPIO[Digital IO / Pullups]
         end
     end
 
-    subgraph Physical Actuators & Sensors ["Physical Layer"]
+    subgraph PhysicalLayer ["Physical Layer"]
         M1[Cytron MDD10A + DC Motors]
         M2[Dispenser Servo]
         S1[MAX30102 Oximeter]
@@ -154,7 +153,7 @@ flowchart TD
     
     %% Firmware Internal Routing
     WS -->|Drive / Dispense Overrides| Tasks
-    Tasks --> Hardware Buses
+    Tasks --> HardwareBuses
     
     %% Hardware Abstraction Mapping
     LEDC -->|Sign-Magnitude PWM| M1
@@ -169,8 +168,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Phase 1: Proof of Concept** <br> *(2018)* | • Built on basic 8-bit ATmega328P architecture.<br>• Mechanical chassis made of Lego blocks.<br>• Synchronous execution with blocking delay structures. | • **Project Inception:** Inspired by Grade 4 observations of human labor repetition in clinical hospital wings. |
 | **Phase 2: Hybrid Scaling** <br> *(2023)* | • Migrated path calculation loads to external Bluetooth laptop serial link.<br>• First deployment of a dedicated 2-pin infrared line tracker.<br>• Removed fundamental firmware `delay()` stalls. | • **First Place:** Venturist Entrepreneurship Summer Camp (Khalifa Fund for Enterprise Development / ADGM Academy). <br>• **1st Runner-Up:** Trusity Interschool STEAM Competition. |
-| **Phase 3: AIDO Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
-
+| **Phase 3: MedBot Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
 
 ## Firmware Architecture
 
