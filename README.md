@@ -32,7 +32,7 @@
 
 AIDO began in 2018 as a Grade 4 school project, built on curiosity about a simple question: why do healthcare systems still rely so heavily on human labour for tasks that are physically demanding, hygiene-critical, and repetitive? Seven years later, it's a validated venture with an award-winning pitch, a full financial model, and a working robot.
 
-**MedBot** — this repository — is that robot's current firmware: an ESP32-based platform that drives, monitors patient vitals, dispenses medicine on a schedule, and serves its own control interface over WiFi, with nothing to install and no internet dependency.
+**AIDO** — this repository — is that robot's current firmware: an ESP32-based platform that drives, monitors patient vitals, dispenses medicine on a schedule, and serves its own control interface over WiFi, with nothing to install and no internet dependency.
 
 <table>
 <tr><td width="50%" valign="top">
@@ -121,7 +121,7 @@ flowchart TD
         UI[Phone / PC Browser]
     </subgraph>
 
-    subgraph ESP32 Core ["ESP32 Firmware Architecture (MedBot)"]
+    subgraph ESP32 Core ["ESP32 Firmware Architecture (AIDO)"]
         AP[Self-Hosted Wi-Fi Access Point]
         WS[AsyncWebServer & WebSockets]
         
@@ -169,7 +169,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Phase 1: Proof of Concept** <br> *(2018)* | • Built on basic 8-bit ATmega328P architecture.<br>• Mechanical chassis made of Lego blocks.<br>• Synchronous execution with blocking delay structures. | • **Project Inception:** Inspired by Grade 4 observations of human labor repetition in clinical hospital wings. |
 | **Phase 2: Hybrid Scaling** <br> *(2023)* | • Migrated path calculation loads to external Bluetooth laptop serial link.<br>• First deployment of a dedicated 2-pin infrared line tracker.<br>• Removed fundamental firmware `delay()` stalls. | • **First Place:** Venturist Entrepreneurship Summer Camp (Khalifa Fund for Enterprise Development / ADGM Academy). <br>• **1st Runner-Up:** Trusity Interschool STEAM Competition. |
-| **Phase 3: MedBot Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
+| **Phase 3: AIDO Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
 
 
 ## Firmware Architecture
@@ -210,7 +210,7 @@ flowchart LR
     C --> D[Deployment Failure\nATmega328P bottleneck]
     D --> E[Workaround\nBluetooth offload to laptop]
     E --> F[Rebuild\nMigrate to ESP32]
-    F --> G[Current: MedBot\nSelf-hosted vitals + dispensing]
+    F --> G[Current: AIDO\nSelf-hosted vitals + dispensing]
     G -.future work.-> H[Research Goal\nMulti-modal sensor fusion]
 ```
 
@@ -244,7 +244,7 @@ flowchart LR
 **Connect:**
 
 ```
-1. Join WiFi network "MedBot"  (password: 12345678)
+1. Join WiFi network "AIDO"  (password: 12345678)
 2. Open a browser to http://192.168.4.1
 ```
 
@@ -290,7 +290,7 @@ All endpoints are served on port 80 by the ESP32's built-in web server.
 
 ## Demo
 
-Photos and videos of MedBot in action — line-following, obstacle avoidance, dispensing, and live vitals — are hosted on Google Drive to keep this repo lightweight:
+Photos and videos of AIDO in action — line-following, obstacle avoidance, dispensing, and live vitals — are hosted on Google Drive to keep this repo lightweight:
 
 <p><a href="https://drive.google.com/drive/folders/1iWQ7Qx2RGkOL-6Ibdv7PHzh-GGTKhvBa?usp=sharing"><strong>→ View demo photos & videos</strong></a></p>
 
@@ -317,7 +317,7 @@ Photos and videos of MedBot in action — line-following, obstacle avoidance, di
 | Feb 2023 (Grade 8) | 1st Runner-Up, Trusity Interschool STEAM Competition |
 | 2023–24 (Grades 9–10) | First Place, Venturist Entrepreneurship Summer Camp (KFED/ADGM); full financial model finalized |
 | 2024–25 (Grade 11) | 10-year roadmap finalized; website prototype and social presence launched |
-| 2025–26 (Grade 12) | Current ESP32 MedBot build; ongoing firmware refinement |
+| 2025–26 (Grade 12) | Current ESP32 AIDO build; ongoing firmware refinement |
 
 </details>
 
