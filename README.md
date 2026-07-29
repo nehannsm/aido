@@ -116,39 +116,61 @@ Motor PWM is kept on its own LEDC timer so the servo library — which owns time
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Sensors
-        US[Ultrasonic HC-SR04]
-        IRL[IR Line Sensor L]
-        IRR[IR Line Sensor R]
-        POX[MAX30102 Pulse Oximeter]
+flowchart TD
+    subgraph Client Layer ["Client Layer (No Internet Required)"]
+        UI[Phone / PC Browser]
+    </subgraph>
+
+    subgraph ESP32 Core ["ESP32 Firmware Architecture (MedBot)"]
+        AP[Self-Hosted Wi-Fi Access Point]
+        WS[AsyncWebServer & WebSockets]
+        
+        subgraph Tasks ["Non-Blocking Cyclic Task Runner"]
+            T1[Drive Core Task <br/> 20ms Loop]
+            T2[Obstacle Reflex Task <br/> 60ms Loop]
+            T3[Sensor / OLED Bus <br/> 100ms Loop]
+            T4[Dispenser Scheduler <br/> 1000ms Loop]
+         dungeon Tasks
+        
+        subgraph Hardware Buses ["Hardware Abstraction & Buses"]
+            I2C[I²C Bus @ 0x3C / 0x57]
+            LEDC[LEDC Timer 0]
+            GPIO[Digital IO / Pullups]
+        end
     end
 
-    subgraph ESP32["ESP32 — Main Control Loop"]
-        LOOP[Non-blocking loop\nsensor polling · state machine]
-        WEB[Embedded Web Server\nWiFi Access Point]
+    subgraph Physical Actuators & Sensors ["Physical Layer"]
+        M1[Cytron MDD10A + DC Motors]
+        M2[Dispenser Servo]
+        S1[MAX30102 Oximeter]
+        S2[SSD1306 OLED]
+        S3[HC-SR04 Ultrasonic]
+        S4[IR Line Sensors]
     end
 
-    subgraph Actuators
-        MOT[Cytron MDD10A\nDual Motor Driver]
-        SERVO[Dispenser Servo]
-        OLED[SSD1306 OLED Display]
-    end
-
-    CLIENT[Phone / Laptop Browser]
-
-    US --> LOOP
-    IRL --> LOOP
-    IRR --> LOOP
-    POX --> LOOP
-    LOOP --> MOT
-    LOOP --> SERVO
-    LOOP --> OLED
-    LOOP <--> WEB
-    WEB <--> CLIENT
+    %% Client Connectivity
+    UI <-->|WebSockets & HTTP| AP
+    AP <--> WS
+    
+    %% Firmware Internal Routing
+    WS -->|Drive / Dispense Overrides| Tasks
+    Tasks --> Hardware Buses
+    
+    %% Hardware Abstraction Mapping
+    LEDC -->|Sign-Magnitude PWM| M1
+    GPIO -->|50Hz Pulse Control| M2
+    GPIO <-->|TRIG / ECHO / Pullups| S3 & S4
+    I2C <--> S1 & S2
 ```
 
-Sensor reads, actuator commands, and the web server all run inside the same non-blocking loop (see [Firmware Architecture](#firmware-architecture) for per-task timing) — there is no separate co-processing layer yet. Introducing one, per the [research direction](#research-motivation) above, is the primary open architectural problem this project is working toward.
+## Development Timeline & Recognition
+
+| Phase / Era | Key Technical Implementations & Architecture | Major Milestones & Awards |
+| :--- | :--- | :--- |
+| **Phase 1: Proof of Concept** <br> *(2018)* | • Built on basic 8-bit ATmega328P architecture.<br>• Mechanical chassis made of Lego blocks.<br>• Synchronous execution with blocking delay structures. | • **Project Inception:** Inspired by Grade 4 observations of human labor repetition in clinical hospital wings. |
+| **Phase 2: Hybrid Scaling** <br> *(2023)* | • Migrated path calculation loads to external Bluetooth laptop serial link.<br>• First deployment of a dedicated 2-pin infrared line tracker.<br>• Removed fundamental firmware `delay()` stalls. | • **First Place:** Venturist Entrepreneurship Summer Camp (Khalifa Fund for Enterprise Development / ADGM Academy). <br>• **1st Runner-Up:** Trusity Interschool STEAM Competition. |
+| **Phase 3: MedBot Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
+
 
 ## Firmware Architecture
 
