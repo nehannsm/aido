@@ -111,64 +111,67 @@ Motor PWM is kept on its own LEDC timer so the servo library — which owns time
 |---|---|
 | **Circuit Schematic** | ![Circuit Schematic](docs/hardware/circuit.png) |
 | **CAD Model & Chassis Renders** | <a href="https://cad.onshape.com/documents/43904f762a5e7871cc37030e/w/da39d4354dbf7d6755ffc065/e/b3713aa042523838a865e799?renderMode=0&uiState=6a69d8d52ed50b8a8007ca1a" rel="noreferrer" target="_blank">View Onshape CAD Workspace</a> |
-
 ## System Architecture
 
 ```mermaid
 flowchart TD
-    subgraph ClientLayer ["Client Layer (No Internet Required)"]
-        UI[Phone / PC Browser]
+    %% Custom Interactive Themes & Color Tokens
+    classDef client fill:#eef2ff,stroke:#6366f1,stroke-width:2px,color:#1e1b4b,font-weight:bold;
+    classDef core fill:#faf5ff,stroke:#a855f7,stroke-width:2px,color:#2e1065,font-weight:bold;
+    classDef task fill:#fff1f2,stroke:#f43f5e,stroke-width:1.5px,color:#4c0519;
+    classDef bus fill:#f0fdf4,stroke:#22c55e,stroke-width:1.5px,color:#052e16;
+    classDef physical fill:#fefce8,stroke:#eab308,stroke-width:2px,color:#422006,font-weight:bold;
+    classDef linkText font-size:11px,fill:#ffffff,stroke:none;
+
+    subgraph ClientLayer ["🌐 Client Layer (Zero-Config Network)"]
+        UI(["📱 Phone / PC Browser UI"]):::client
     end
 
-    subgraph ESP32Core ["ESP32 Firmware Architecture (MedBot)"]
-        AP[Self-Hosted Wi-Fi Access Point]
-        WS[AsyncWebServer & WebSockets]
+    subgraph ESP32Core ["🧠 ESP32 Firmware Core (MedBot Enclave)"]
+        AP["📶 Self-Hosted Wi-Fi Access Point"]:::core
+        WS["⚡ AsyncWebServer & WebSockets Engine"]:::core
         
-        subgraph Tasks ["Non-Blocking Cyclic Task Runner"]
-            T1[Drive Core Task <br/> 20ms Loop]
-            T2[Obstacle Reflex Task <br/> 60ms Loop]
-            T3[Sensor / OLED Bus <br/> 100ms Loop]
-            T4[Dispenser Scheduler <br/> 1000ms Loop]
+        subgraph Tasks ["⏳ Non-Blocking Cyclic Task Runner"]
+            T1["🏎️ Drive Core Task<br/>(20ms Task Interval)"]:::task
+            T2["🛡️ Obstacle Reflex Task<br/>(60ms Hysteresis Loop)"]:::task
+            T3["📊 Sensor & OLED Bus Controller<br/>(100ms Refresh Rate)"]:::task
+            T4["💊 Medicine Dispenser Scheduler<br/>(1000ms Clock Sync)"]:::task
         end
         
-        subgraph HardwareBuses ["Hardware Abstraction & Buses"]
-            I2C[I²C Bus @ 0x3C / 0x57]
-            LEDC[LEDC Timer 0]
-            GPIO[Digital IO / Pullups]
+        subgraph HardwareBuses ["🔌 Hardware Abstraction & Inter-Chip Buses"]
+            I2C["🧬 Shared I²C Bus<br/>(Addresses: 0x3C / 0x57)"]:::bus
+            LEDC["⏱️ Dedicated LEDC Timer 0<br/>(Anti-Buzz Freq Space)"]:::bus
+            GPIO["⚡ Digital I/O Matrix<br/>(Internal Pull-Ups Enabled)"]:::bus
         end
     end
 
-    subgraph PhysicalLayer ["Physical Layer"]
-        M1[Cytron MDD10A + DC Motors]
-        M2[Dispenser Servo]
-        S1[MAX30102 Oximeter]
-        S2[SSD1306 OLED]
-        S3[HC-SR04 Ultrasonic]
-        S4[IR Line Sensors]
+    subgraph PhysicalLayer ["🤖 Physical Hardware Layer"]
+        M1["⚙️ Cytron MDD10A + Dual DC Motors"]:::physical
+        M2["🦾 Dispenser Micro Servo"]:::physical
+        S1["❤️ MAX30102 Pulse Oximeter Sensor"]:::physical
+        S2["🌡️ MAX30102 Integrated Temperature Sensor"]:::physical
+        S3["📺 SSD1306 0.96″ OLED Status Screen"]:::physical
+        S4["🦇 HC-SR04 Ultrasonic Ranging Module"]:::physical
+        S5["🛤️ Dual-Channel IR Line Sensors"]:::physical
     end
 
-    %% Client Connectivity
-    UI <-->|WebSockets & HTTP| AP
+    %% Network Routing Interconnects
+    UI <-->|双向 WebSockets / HTTP| AP
     AP <--> WS
     
-    %% Firmware Internal Routing
-    WS -->|Drive / Dispense Overrides| Tasks
+    %% Core To Async Firmware Pipeline
+    WS -->|Real-Time Drive / Dispense Overrides| Tasks
     Tasks --> HardwareBuses
     
-    %% Hardware Abstraction Mapping
-    LEDC -->|Sign-Magnitude PWM| M1
-    GPIO -->|50Hz Pulse Control| M2
-    GPIO <-->|TRIG / ECHO / Pullups| S3 & S4
-    I2C <--> S1 & S2
+    %% Hardware Abstraction Mapping To Silicon Pins
+    LEDC -->|Sign-Magnitude Hardware PWM| M1
+    GPIO -->|50Hz Core Position Pulse Control| M2
+    GPIO <-->|ECHO / TRIG Timed Interrupt Rails| S4
+    GPIO <-->|Active-Low Polling Pins| S5
+    I2C <-->|Heart-Rate & SpO₂ Stream| S1
+    I2C <-->|Continuous Ambient Die Temp Data| S2
+    I2C <-->|Live Framerate Visual Payload| S3
 ```
-
-## Development Timeline & Recognition
-
-| Phase / Era | Key Technical Implementations & Architecture | Major Milestones & Awards |
-| :--- | :--- | :--- |
-| **Phase 1: Proof of Concept** <br> *(2018)* | • Built on basic 8-bit ATmega328P architecture.<br>• Mechanical chassis made of Lego blocks.<br>• Synchronous execution with blocking delay structures. | • **Project Inception:** Inspired by Grade 4 observations of human labor repetition in clinical hospital wings. |
-| **Phase 2: Hybrid Scaling** <br> *(2023)* | • Migrated path calculation loads to external Bluetooth laptop serial link.<br>• First deployment of a dedicated 2-pin infrared line tracker.<br>• Removed fundamental firmware `delay()` stalls. | • **First Place:** Venturist Entrepreneurship Summer Camp (Khalifa Fund for Enterprise Development / ADGM Academy). <br>• **1st Runner-Up:** Trusity Interschool STEAM Competition. |
-| **Phase 3: MedBot Platform** <br> *(Present)* | • Total migration to dual-core 32-bit ESP32 platform.<br>• Self-contained asynchronous web layout served directly over local Wi-Fi.<br>• Integration of local I²C sensor buses. | • **Commercial Validation:** Financial deployment models and software framework validated by Stanford University mentors. |
 
 ## Firmware Architecture
 
