@@ -344,7 +344,7 @@ Being explicit about what doesn't work yet is part of treating this as research,
 
 ## Author
 
-**Nehan Naseem Ali** · The Indian High School Dubai
+**Nehan Naseem Ali** · The Indian High School Dubai · 
 Project duration: 2018–present (7+ years)
 
 [LinkedIn](https://www.linkedin.com/in/nehan-naseem-b860a3406/) · [nehan.nsm@gmail.com](mailto:nehan.nsm@gmail.com)
