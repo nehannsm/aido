@@ -110,7 +110,7 @@ Motor PWM is kept on its own LEDC timer so the servo library — which owns time
 | Design Resource | Preview / Link |
 |---|---|
 | **Circuit Schematic** | ![Circuit Schematic](docs/hardware/circuit.png) |
-| **CAD Model & Chassis Renders** | <a href="[https://cad.onshape.com/documents/43904f762a5e7871cc37030e/w/da39d4354dbf7d6755ffc065/e/b3713aa042523838a865e799?renderMode=0&uiState=6a69d8d52ed50b8a8007ca1a]" rel="noreferrer" target="_blank">View Onshape CAD Workspace</a> |
+| **CAD Model & Chassis Renders** | <a href="https://cad.onshape.com/documents/43904f762a5e7871cc37030e/w/da39d4354dbf7d6755ffc065/e/b3713aa042523838a865e799?renderMode=0&uiState=6a69d8d52ed50b8a8007ca1a" rel="noreferrer" target="_blank">View Onshape CAD Workspace</a> |
 
 
 ## System Architecture
