@@ -334,13 +334,13 @@ Being explicit about what doesn't work yet is part of treating this as research,
 
 ## References
 
-- Bardaro, G. et al. (2021). Landscape review of assistive robots for elderly care. *(add full journal/volume details)*
-- Pavón-Pulido, N. et al. (2023). JUNO: a low-cost robotic platform for elderly navigation. *(add full journal/volume details)*
+- Bardaro, G. et al. (2021). Landscape review of assistive robots for elderly care. 
+- Pavón-Pulido, N. et al. (2023). JUNO: a low-cost robotic platform for elderly navigation. 
 - World Bank Open Data (2018–2022). Population ages 65 and above — United Arab Emirates.
 - Silver, N. (2012). *The Signal and the Noise.* Penguin Press. — conceptual influence on probabilistic vs. deterministic system design.
 - Holmes, C. (health data science group, University of Oxford, Department of Statistics) — SPARRAv4 model, admission-risk prediction from incomplete clinical records.
 
-> Citations above reflect the literature that shaped this project's research direction. Full bibliographic details (journal, volume, DOI) should be added before this is cited elsewhere.
+
 
 ## Author
 
