@@ -15,8 +15,10 @@
 
 <p>
   <a href="#overview">Overview</a> ·
+  <a href="#research-motivation">Research</a> ·
   <a href="#features">Features</a> ·
   <a href="#hardware">Hardware</a> ·
+  <a href="#system-architecture">Architecture</a> ·
   <a href="#getting-started">Getting Started</a> ·
   <a href="#api-reference">API</a> ·
   <a href="#demo">Demo</a>
@@ -45,6 +47,16 @@ Trusity Interschool STEAM Competition (STEM.org accredited), February 2023 — f
 
 </td></tr>
 </table>
+
+## Research Motivation
+
+Assistive robotics has a well-documented deployment gap: prototypes that work in controlled test conditions frequently fail to translate into real, unstructured environments. Bardaro et al.'s twenty-year landscape review of assistive robots for elderly care identifies this as a systemic pattern — systems engineered for deterministic clinical spaces run into architectural rigidity and sensor-fusion lag once deployed into the variability of a real home *(Bardaro et al., 2021)*. Pavón-Pulido et al.'s JUNO project reinforces the same conclusion from the opposite direction: scalable elder-care robotics has to resolve real-world environmental constraints on affordable, decentralized hardware, rather than relying on cost-prohibitive specialised machinery *(Pavón-Pulido et al., 2023)*.
+
+AIDO's own development history reproduced this exact failure mode before the literature explained it. The original prototype ran on an 8-bit ATmega328P (Makeblock mBot) microcontroller and performed reliably on a clear, controlled test line — but broke down attempting concurrent, real-time obstacle avoidance and line-tracking together: the single-threaded architecture couldn't sustain simultaneous high-frequency ultrasonic polling and analog line-deviation parsing, causing memory overflow and erratic motor lag under unstructured conditions. The fix at the time — offloading path calculations to a paired laptop over a Bluetooth serial link, and removing all blocking `delay()` calls from the firmware — bought headroom, but didn't resolve the underlying architectural rigidity: static, threshold-based logic (the same hysteresis and debounce patterns still used in this firmware, see [Firmware Architecture](#firmware-architecture)) is fundamentally brittle whenever real-world sensor streams conflict.
+
+That gap — between a functioning prototype and a robot that can be trusted to adapt inside a real, unpredictable home — is the problem this project is oriented around solving. The long-term research direction is a hybrid, bi-layer software framework: safety-critical reflexes (obstacle stop, motor control) running locally as fast, deterministic loops on the microcontroller, while ambiguous or conflicting sensor data is routed to a co-processing layer for probabilistic, multi-modal sensor fusion — replacing today's hardcoded thresholds with confidence-weighted inference (a Bayesian, rather than binary, response to a noisy sensor reading).
+
+This matters at scale: the global population aged 65+ is growing quickly (UAE data alone shows a steady upward trend from 2018–2022 — see chart in the [pitch deck](https://drive.google.com/drive/folders/1iWQ7Qx2RGkOL-6Ibdv7PHzh-GGTKhvBa?usp=sharing)), while the caregiving workforce faces significant turnover pressure. Early, continuous, real-time anomaly detection — the kind multi-modal sensor fusion enables — is one of the few interventions that scales with that gap rather than being limited by it.
 
 ## Features
 
@@ -93,6 +105,52 @@ Motor PWM is kept on its own LEDC timer so the servo library — which owns time
 
 </details>
 
+### Circuit & CAD Design
+
+| | |
+|---|---|
+| **Circuit schematic** | *[add photo/diagram — see note below]* |
+| **CAD model / chassis renders** | *[add photo/render — see note below]* |
+
+> Circuit and CAD images to be added to `docs/hardware/` in this repo — send them over and I'll wire them into the README with proper embeds.
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sensors
+        US[Ultrasonic HC-SR04]
+        IRL[IR Line Sensor L]
+        IRR[IR Line Sensor R]
+        POX[MAX30102 Pulse Oximeter]
+    end
+
+    subgraph ESP32["ESP32 — Main Control Loop"]
+        LOOP[Non-blocking loop\nsensor polling · state machine]
+        WEB[Embedded Web Server\nWiFi Access Point]
+    end
+
+    subgraph Actuators
+        MOT[Cytron MDD10A\nDual Motor Driver]
+        SERVO[Dispenser Servo]
+        OLED[SSD1306 OLED Display]
+    end
+
+    CLIENT[Phone / Laptop Browser]
+
+    US --> LOOP
+    IRL --> LOOP
+    IRR --> LOOP
+    POX --> LOOP
+    LOOP --> MOT
+    LOOP --> SERVO
+    LOOP --> OLED
+    LOOP <--> WEB
+    WEB <--> CLIENT
+```
+
+Sensor reads, actuator commands, and the web server all run inside the same non-blocking loop (see [Firmware Architecture](#firmware-architecture) for per-task timing) — there is no separate co-processing layer yet. Introducing one, per the [research direction](#research-motivation) above, is the primary open architectural problem this project is working toward.
+
 ## Firmware Architecture
 
 The main loop is **fully non-blocking** — no `delay()` calls — so driving, sensing, the web server, vitals polling, and the OLED all update independently:
@@ -117,6 +175,36 @@ The main loop is **fully non-blocking** — no `delay()` calls — so driving, s
 **Dispensing** — each request advances the servo 40° (wrapping at 180°), increments a dose counter, and clears any pending medicine alert. The servo only stays attached during the move itself, to avoid holding current when idle.
 
 **Vitals** — raw samples stream continuously from the MAX30102 FIFO into a rolling 100-sample buffer (4 s @ 25 Hz), feeding the Maxim heart-rate/SpO₂ algorithm once per second. Readings are only surfaced once a finger is detected *and* the algorithm reports them as valid.
+
+</details>
+
+## Engineering Design Process
+
+AIDO's technical evolution followed an iterative design cycle rather than a linear build — each deployment failure directly shaped the next architectural decision:
+
+```mermaid
+flowchart LR
+    A[Problem\nCOVID-era care gaps] --> B[Prototype\nArduino + button + buzzer]
+    B --> C[Scale Up\nMakeblock mBot + sensors]
+    C --> D[Deployment Failure\nATmega328P bottleneck]
+    D --> E[Workaround\nBluetooth offload to laptop]
+    E --> F[Rebuild\nMigrate to ESP32]
+    F --> G[Current: MedBot\nSelf-hosted vitals + dispensing]
+    G -.future work.-> H[Research Goal\nMulti-modal sensor fusion]
+```
+
+<details>
+<summary><strong>Design phases in detail</strong></summary>
+<br>
+
+| Phase | What happened |
+|---|---|
+| **1. Problem validation** | Built during the COVID-19 period on a single Arduino board with one button and one buzzer — basic audio medicine reminders. Deliberately minimal, to validate the human need before investing in hardware complexity. |
+| **2. Scaling the concept** | Migrated to the Makeblock mBot platform (8-bit ATmega328P), adding ultrasonic obstacle detection and IR line-following. Entered into MakeX Global Robotics Competition — scored only modestly on technical execution, which reframed the project around real-world deployment viability, not just working code. |
+| **3. Hitting the architecture ceiling** | Attempting concurrent obstacle avoidance and line-following exposed the ATmega328P's single-threaded limits: parsing high-frequency ultrasonic signals alongside analog line-deviation values simultaneously caused memory overflow and degraded motor control into erratic trajectories once the robot left a clean test line for an unstructured space. |
+| **4. Engineering workaround** | Rather than abandoning the platform, raw sensor data was routed over a Bluetooth serial link to a paired laptop, offloading path calculations to prevent motor lag. Blocking `delay()` loops were eliminated from the firmware and sensor polling frequency was explicitly managed — insulating execution timing from the offloaded calculation latency. |
+| **5. Hardware rebuild** | Migrated the platform to an ESP32 (dual-core, WiFi-native, hardware PWM/LEDC), removing the processing ceiling that forced the Bluetooth workaround. This repository is the result: onboard WiFi web serving, a motorised dispenser, and MAX30102-based vitals monitoring, all running natively without an external co-processor. |
+| **6. Open research problem** | Hardware upgrades alone don't resolve *software* rigidity — today's firmware still uses static, hardcoded thresholds (see [Known Limitations](#known-limitations--future-research)) rather than adaptive, probabilistic sensor fusion. Closing that gap is the project's current research direction. |
 
 </details>
 
@@ -165,6 +253,19 @@ All endpoints are served on port 80 by the ESP32's built-in web server.
 | `/list` | — | Returns scheduled doses (JSON) |
 | `/status` | — | Returns mode, action, distance, servo, dose count, and vitals (JSON) |
 
+## Testing & Validation
+
+| Metric | Method | Result |
+|---|---|---|
+| Ultrasonic detection range | Measured stop distance vs. obstacle distance | *[add measured cm range]* |
+| Line-following accuracy | % successful traversal of test track | *[add measured %]* |
+| Dispensing accuracy | Doses dispensed vs. doses requested | *[add measured count/accuracy]* |
+| Control latency (drive command → motor response) | Timed over WiFi AP | *[add measured ms]* |
+| Vitals accuracy (HR/SpO₂) | Compared against a reference pulse oximeter | *[add comparison — note: not clinically validated]* |
+| Battery life under continuous operation | Timed discharge test | *[add measured runtime]* |
+
+> This table is a placeholder structure — replace each `[add ...]` with your actual measured results once you've run the tests. A results table with real numbers is one of the strongest signals of engineering rigor in a research-facing repo; even rough bench-test figures are worth including.
+
 ## Demo
 
 Photos and videos of MedBot in action — line-following, obstacle avoidance, dispensing, and live vitals — are hosted on Google Drive to keep this repo lightweight:
@@ -209,12 +310,37 @@ Photos and videos of MedBot in action — line-following, obstacle avoidance, di
 
 </details>
 
-## Roadmap
+## Known Limitations & Future Research
 
+Being explicit about what doesn't work yet is part of treating this as research, not just a pitch.
+
+**Current limitations:**
+- **Static thresholds, not adaptive fusion** — obstacle avoidance and line-following both rely on fixed hysteresis/debounce thresholds rather than probabilistic sensor fusion; conflicting sensor inputs can still produce a rigid, hardcoded response rather than a graceful one.
+- **Vitals are not clinically validated** — heart rate, SpO₂, and temperature readings come from a consumer-grade MAX30102 and the Maxim reference algorithm; they're suitable for wellness tracking, not diagnostic use.
+- **No multi-modal sensor fusion** — ultrasonic, IR, and vitals data are each handled independently; there's no shared confidence model across sensors yet.
+- **No persistent schedule storage** — the medicine schedule lives in RAM and resets on power loss or reboot.
+- **Single-controller design, no authentication** — the WiFi AP and web app assume one trusted controller; there's no login or session management.
+- **No computer-vision drug recognition yet** — currently a roadmap item, not implemented in this firmware.
+
+**Research direction:**
+- A **hybrid, bi-layer software framework** — safety-critical reflexes (obstacle stop, motor control) as fast local loops on the microcontroller, with ambiguous/conflicting sensor data routed to a co-processing layer for **probabilistic, multi-modal sensor fusion** — replacing static thresholds with confidence-weighted inference.
+- **Lightweight on-device ML** for recognizing behavioural cues and medicine/drug identification, enabling adaptive rather than hardcoded responses to environmental variability.
+- **Computer vision** for hygiene-compliance monitoring and environment mapping.
+
+**Commercial roadmap** (from AIDO's broader venture plan):
 - **Years 1–3** — Market launch, brand establishment, initial UAE hospital deployment partnerships
 - **Years 4–7** — Mass production and per-institution customization
 - **Years 8–10** — Global brand establishment, UAE as proof-of-concept for international expansion
-- **Near-term** — Deployment-ready prototype, ML-based drug recognition, computer-vision hygiene monitoring
+
+## References
+
+- Bardaro, G. et al. (2021). Landscape review of assistive robots for elderly care. *(add full journal/volume details)*
+- Pavón-Pulido, N. et al. (2023). JUNO: a low-cost robotic platform for elderly navigation. *(add full journal/volume details)*
+- World Bank Open Data (2018–2022). Population ages 65 and above — United Arab Emirates.
+- Silver, N. (2012). *The Signal and the Noise.* Penguin Press. — conceptual influence on probabilistic vs. deterministic system design.
+- Holmes, C. (health data science group, University of Oxford, Department of Statistics) — SPARRAv4 model, admission-risk prediction from incomplete clinical records.
+
+> Citations above reflect the literature that shaped this project's research direction. Full bibliographic details (journal, volume, DOI) should be added before this is cited elsewhere.
 
 ## Author
 
