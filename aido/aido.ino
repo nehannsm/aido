@@ -239,6 +239,28 @@ select,input{width:100%;padding:11px;border-radius:10px;background:#0e1116;color
 .empty{color:#5b6674;font-size:14px;text-align:center;padding:18px 0}
 .alert{background:#3d2f0e;border:1px solid #9e6a03;color:#f0c674;border-radius:10px;
        padding:10px;font-size:14px;margin-bottom:12px;text-align:center}
+/* ---- 10-SMA readout, deviation badge, trend plot, demo ---- */
+.sma{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.badge{border-radius:10px;padding:11px;font-size:14px;font-weight:700;text-align:center;
+       letter-spacing:.4px;margin-top:12px;border:1px solid;transition:background .15s}
+.badge .sub{display:block;font-size:11px;font-weight:500;letter-spacing:.3px;
+            margin-top:3px;opacity:.75}
+.badge.ok  {background:#0f2c17;border-color:#238636;color:#7ee787}
+.badge.hi  {background:#3d1418;border-color:#b62324;color:#ff7b72}
+.badge.lo  {background:#12283d;border-color:#1f6feb;color:#58a6ff}
+.badge.wait{background:#1e2430;border-color:#2b3543;color:#8b98a8}
+canvas{width:100%;height:170px;display:block;border-radius:10px;background:#0e1116;
+       border:1px solid #232c39;margin-top:10px}
+.leg{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:11px;
+     color:#8b98a8;margin-top:8px}
+.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;
+       vertical-align:middle}
+.demo{width:100%;padding:13px;border:1px solid #2b3543;border-radius:12px;
+      background:#1a2029;color:#e6edf3;font-size:14px;font-weight:600;cursor:pointer;
+      margin-top:10px}
+.demo.on{background:#9e6a03;border-color:#9e6a03;color:#fff}
+.v.hi .n{color:#ff7b72}
+.v.lo .n{color:#58a6ff}
 .hide{display:none}
 </style></head><body>
 
@@ -336,8 +358,29 @@ select,input{width:100%;padding:11px;border-radius:10px;background:#0e1116;color
       <div class="v" id="vSp">  <div class="k">SpO&#8322;</div><div class="n" id="nSp">--</div><div class="u">%</div></div>
       <div class="v" id="vTmp"> <div class="k">Temp</div><div class="n" id="nTmp">--</div><div class="u">&deg;C</div></div>
     </div>
+    <div class="sma">
+      <div class="v" id="vHrA"><div class="k">Heart 10-SMA</div><div class="n" id="nHrA">--</div><div class="u">bpm avg of 10</div></div>
+      <div class="v" id="vSpA"><div class="k">SpO&#8322; 10-SMA</div><div class="n" id="nSpA">--</div><div class="u">% avg of 10</div></div>
+    </div>
+
+    <div class="badge wait" id="bd">COLLECTING READINGS
+      <span class="sub" id="bdSub">0 / 10 samples</span></div>
+
     <div class="st" style="margin-top:12px"><span>Raw IR</span><b id="nIr">-</b></div>
     <div class="hint">Hold still for a few seconds after placing your finger</div>
+  </div>
+
+  <div class="card">
+    <label>Trend &mdash; heart rate &amp; SpO&#8322;</label>
+    <canvas id="chart"></canvas>
+    <div class="leg">
+      <span><i style="background:#ff7b72"></i>Heart rate</span>
+      <span><i style="background:#f0c674"></i>10-SMA</span>
+      <span><i style="background:#9e6a03;opacity:.5"></i>&plusmn;10% band</span>
+      <span><i style="background:#58a6ff"></i>SpO&#8322;</span>
+    </div>
+    <button class="demo" id="dbtn" onclick="toggleDemo()">Run Demo (simulate high &amp; low HR)</button>
+    <div class="hint">Demo feeds simulated readings so you can see the above / below alerts</div>
   </div>
 </div>
 
@@ -352,6 +395,7 @@ function tab(i){
     pages[k].className = (k==i?'':'hide');
   }
   if(i==1) loadList();
+  if(i==2) drawChart();      // canvas has no width while the page is hidden
 }
 
 function get(u){ return fetch(u).catch(function(){}); }
@@ -486,7 +530,233 @@ function loadList(){
   }).catch(function(){});
 }
 
-/* ---- vitals (MAX30102) ---- */
+/* ================= VITALS + 10-SMA =================
+   The dashboard keeps the last 10 accepted readings of HR and SpO2 and shows
+   their simple moving average. The live HR is then compared against the SMA of
+   the ten readings that came BEFORE it - comparing against a window that already
+   contains the new value would let a spike hide inside its own average.
+   Outside +/-10% of that baseline the reading is flagged HIGH or LOW.          */
+
+var SMA_N   = 10;        // window length
+var BAND    = 0.10;      // +/-10% of the SMA counts as normal
+var PLOT_MAX= 90;        // points kept on the chart
+var MIN_GAP = 900;       // ms - the ESP32 only recomputes ~1x/s, so don't
+                         // double-count the same reading on consecutive polls
+
+var hrWin=[], spWin=[];              // last 10 readings (the SMA window)
+var hrHist=[], spHist=[], smaHist=[];// plot history (smaHist tracks hrHist)
+var lastAddMs = 0;
+var hrState   = 'wait';              // wait | ok | hi | lo
+var baseSMA   = 0;                   // SMA of the 10 readings before the newest
+
+function push(a,v,cap){ a.push(v); if(a.length>cap) a.shift(); }
+function mean(a){ if(!a.length) return 0;
+                  var s=0; for(var i=0;i<a.length;i++) s+=a[i]; return s/a.length; }
+
+/* Accept one HR/SpO2 pair into the moving-average window. */
+function addReading(hr, sp){
+  if(hr > 0){
+    // baseline = average of the previous 10, captured before this value lands
+    baseSMA = (hrWin.length >= SMA_N) ? mean(hrWin) : 0;
+    push(hrWin, hr, SMA_N);
+    push(hrHist, hr, PLOT_MAX);
+    push(smaHist, mean(hrWin), PLOT_MAX);
+
+    if(hrWin.length < SMA_N || !baseSMA){
+      hrState = 'wait';
+    } else if(hr > baseSMA*(1+BAND)){
+      hrState = 'hi';
+    } else if(hr < baseSMA*(1-BAND)){
+      hrState = 'lo';
+    } else {
+      hrState = 'ok';
+    }
+  }
+  if(sp > 0){ push(spWin, sp, SMA_N); push(spHist, sp, PLOT_MAX); }
+}
+
+function clearHist(){
+  hrWin=[]; spWin=[]; hrHist=[]; spHist=[]; smaHist=[];
+  hrState='wait'; baseSMA=0; lastAddMs=0;
+}
+
+/* ---- badge + SMA cells ---- */
+function paintSMA(){
+  var hrA = hrWin.length ? mean(hrWin) : 0;
+  var spA = spWin.length ? mean(spWin) : 0;
+
+  nHrA.textContent = hrA ? hrA.toFixed(1) : '--';
+  nSpA.textContent = spA ? spA.toFixed(1) : '--';
+  vHrA.className = 'v'+(hrA ? '' : ' dim');
+  vSpA.className = 'v'+(spA ? '' : ' dim');
+
+  var cur = hrHist.length ? hrHist[hrHist.length-1] : 0;
+  bd.className = 'badge '+hrState;
+
+  if(hrState=='wait'){
+    bd.innerHTML = 'COLLECTING READINGS<span class="sub">'+
+                   hrWin.length+' / '+SMA_N+' samples</span>';
+  } else {
+    var lo = baseSMA*(1-BAND), hi = baseSMA*(1+BAND);
+    var head = hrState=='hi' ? 'HEART RATE ABOVE 10-SMA'
+             : hrState=='lo' ? 'HEART RATE BELOW 10-SMA'
+             : 'HEART RATE NORMAL';
+    var d = baseSMA ? ((cur-baseSMA)/baseSMA*100) : 0;
+    bd.innerHTML = head+'<span class="sub">'+cur.toFixed(0)+' bpm vs SMA '+
+                   baseSMA.toFixed(1)+' &middot; '+(d>=0?'+':'')+d.toFixed(1)+
+                   '% &middot; band '+lo.toFixed(0)+'-'+hi.toFixed(0)+' bpm</span>';
+  }
+  // tint the live HR cell to match
+  if(hrState=='hi' || hrState=='lo') vHr.className = 'v '+hrState;
+}
+
+/* ---- canvas trend plot ---- */
+function drawChart(){
+  var c = chart, ctx = c.getContext('2d');
+  var w = c.clientWidth || 300, h = 170;
+  var dpr = window.devicePixelRatio || 1;
+  if(c.width != Math.round(w*dpr)){ c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+
+  var L=30, R=w-32, T=12, B=h-18;
+
+  // ---- HR axis: auto-range over the visible data, min 30 bpm tall ----
+  var lo=999, hi=0, i;
+  for(i=0;i<hrHist.length;i++){ if(hrHist[i]<lo) lo=hrHist[i]; if(hrHist[i]>hi) hi=hrHist[i]; }
+  for(i=0;i<smaHist.length;i++){
+    var b1=smaHist[i]*(1-BAND), b2=smaHist[i]*(1+BAND);
+    if(b1<lo) lo=b1; if(b2>hi) hi=b2;
+  }
+  if(!hrHist.length){ lo=50; hi=110; }
+  if(hi-lo < 30){ var mid=(hi+lo)/2; lo=mid-15; hi=mid+15; }
+  lo -= 4; hi += 4;
+
+  function yHR(v){ return B - (v-lo)/(hi-lo)*(B-T); }
+  function ySP(v){ return B - (v-85)/(15)*(B-T); }        // SpO2 fixed 85-100%
+  function xAt(k,n){ return n<2 ? R : L + k*(R-L)/(n-1); }
+
+  // grid + axis labels
+  ctx.font = '9px system-ui,sans-serif';
+  ctx.textBaseline = 'middle';
+  for(i=0;i<=3;i++){
+    var y = T + i*(B-T)/3;
+    ctx.strokeStyle = '#1c242f'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(R,y); ctx.stroke();
+    ctx.fillStyle = '#5b6674'; ctx.textAlign = 'right';
+    ctx.fillText((hi-(hi-lo)*i/3).toFixed(0), L-4, y);
+    ctx.fillStyle = '#3f5570'; ctx.textAlign = 'left';
+    ctx.fillText((100-15*i/3).toFixed(0), R+4, y);
+  }
+
+  var n = hrHist.length;
+
+  // ---- +/-10% band around the SMA ----
+  if(n > 1){
+    ctx.beginPath();
+    for(i=0;i<n;i++) ctx.lineTo(xAt(i,n), yHR(smaHist[i]*(1+BAND)));
+    for(i=n-1;i>=0;i--) ctx.lineTo(xAt(i,n), yHR(smaHist[i]*(1-BAND)));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(158,106,3,.20)';
+    ctx.fill();
+  }
+
+  function line(arr, yf, col, dash, wid){
+    if(arr.length < 2) return;
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = col; ctx.lineWidth = wid; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for(var k=0;k<arr.length;k++){
+      var x = xAt(k, arr.length), y = yf(arr[k]);
+      if(k) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  line(smaHist, yHR, '#f0c674', [4,3], 1.5);   // moving average
+  line(spHist,  ySP, '#58a6ff', [],    1.5);   // SpO2 (right axis)
+  line(hrHist,  yHR, '#ff7b72', [],    2);     // heart rate
+
+  // dot every sample that sits outside its band, red above / blue below
+  for(i=0;i<n;i++){
+    if(!smaHist[i]) continue;
+    var up = hrHist[i] > smaHist[i]*(1+BAND), dn = hrHist[i] < smaHist[i]*(1-BAND);
+    if(!up && !dn) continue;
+    ctx.fillStyle = up ? '#ff7b72' : '#58a6ff';
+    ctx.beginPath(); ctx.arc(xAt(i,n), yHR(hrHist[i]), 3, 0, 6.284); ctx.fill();
+  }
+
+  if(!n){
+    ctx.fillStyle = '#5b6674'; ctx.textAlign = 'center';
+    ctx.fillText('waiting for readings...', (L+R)/2, (T+B)/2);
+  }
+}
+
+/* ================= DEMO =================
+   A scripted run of readings: rest -> spike -> rest -> drop -> rest.
+   The recovery legs are not straight jumps back to 75. After a spike the SMA is
+   still elevated, so snapping straight back to rest would itself read as BELOW.
+   The glide steps toward the target by at most 7% of the running average, which
+   is inside the +/-10% band, so only the two intended events raise an alert. */
+
+var demoOn = false, demoStep = 0, demoTimer = null, DEMO = [];
+(function(){
+  var win = [];
+  function base(){ return win.length ? mean(win) : 75; }
+  function emit(v, sp, ph){
+    v = Math.round(v);
+    DEMO.push([v, sp, ph]);
+    win.push(v); if(win.length > SMA_N) win.shift();
+  }
+  function hold(n, v, sp, ph){ for(var i=0;i<n;i++) emit(v, sp, ph); }
+  function glide(target, sp, ph){
+    var guard = 0;
+    while(Math.abs(base()-target) > 2 && guard++ < 40){
+      var b = base();
+      emit(Math.min(b*1.07, Math.max(b*0.93, target)), sp, ph);
+    }
+  }
+  hold(12, 75, 98, 'resting');       // fills the 10-sample window
+  hold(4, 116, 97, 'HR spike');      // -> ABOVE the SMA
+  glide(75, 98, 'recovering'); hold(5, 75, 98, 'resting');
+  hold(4,  52, 93, 'HR drop');       // -> BELOW the SMA
+  glide(75, 97, 'recovering'); hold(5, 75, 98, 'resting');
+})();
+
+function toggleDemo(){
+  demoOn = !demoOn;
+  demoStep = 0;
+  clearHist();
+  if(demoTimer){ clearInterval(demoTimer); demoTimer = null; }
+  dbtn.className = 'demo'+(demoOn?' on':'');
+  if(demoOn){
+    demoTimer = setInterval(demoTick, 450);
+    demoTick();
+  } else {
+    dbtn.textContent = 'Run Demo (simulate high & low HR)';
+    nIr.textContent = '-';
+    paintSMA(); drawChart();
+  }
+}
+
+function demoTick(){
+  if(demoStep >= DEMO.length){ toggleDemo(); return; }   // finished -> switch off
+  var d = DEMO[demoStep++];
+  addReading(d[0], d[1]);
+  // drive the sensor cells too, so the whole page reads consistently
+  vHr.className = 'v';  nHr.textContent = d[0];
+  vSp.className = 'v';  nSp.textContent = d[1];
+  nTmp.textContent = '36.6';  vTmp.className = 'v';
+  nIr.textContent = 'DEMO';
+  hrt.className = 'hrt'+((demoStep%2)?' on':'');
+  nopox.className    = 'nof hide';
+  nofinger.className = 'nof hide';
+  dbtn.textContent = 'Stop Demo - '+d[2]+'  ('+demoStep+'/'+DEMO.length+')';
+  paintSMA(); drawChart();
+}
+
+/* ---- live sensor path ---- */
 function cell(box, num, show, val, unit){
   if(show){
     box.className = 'v';
@@ -498,6 +768,8 @@ function cell(box, num, show, val, unit){
 }
 
 function vitals(s){
+  if(demoOn) return;                  // demo owns the vitals card on its own timer
+
   // sensor missing entirely
   nopox.className = 'nof'+(s.pox ? ' hide' : '');
 
@@ -508,11 +780,23 @@ function vitals(s){
   nIr.textContent = s.pox ? s.ir : '-';
 
   // only trust hr / spo2 once the algorithm reports them valid
-  cell(vHr, nHr, finger && s.hrv  && s.hr > 0, s.hr);
-  cell(vSp, nSp, finger && s.spv  && s.sp > 0, s.sp);
+  var hrOK = finger && s.hrv && s.hr > 0;
+  var spOK = finger && s.spv && s.sp > 0;
+  cell(vHr, nHr, hrOK, s.hr);
+  cell(vSp, nSp, spOK, s.sp);
   cell(vTmp, nTmp, s.pox, s.tmp);
 
   hrt.className = 'hrt'+((finger && s.beat) ? ' on' : '');
+
+  // finger lifted -> the old window no longer describes this person
+  if(!finger){ if(hrHist.length) clearHist(); }
+  else if(Date.now() - lastAddMs >= MIN_GAP && (hrOK || spOK)){
+    lastAddMs = Date.now();
+    addReading(hrOK ? s.hr : 0, spOK ? s.sp : 0);
+  }
+
+  paintSMA();
+  drawChart();
 }
 
 /* ---- status ---- */
@@ -534,9 +818,12 @@ function poll(){
   }).catch(function(){});
 }
 
+window.addEventListener('resize', drawChart);
+
 syncTime();
 loadList();
 poll();
+drawChart();
 setInterval(poll,700);
 setInterval(syncTime,60000);
 </script>
